@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('Resultado')}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <h1 class="display-4" th:text="${result}">Resultado</h1>
+    <a th:href="@{/compare}">Comparar otros</a>
+</div>
+</body>
+</html>

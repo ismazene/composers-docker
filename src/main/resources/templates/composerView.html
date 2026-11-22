@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head(${composer.stageName})}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <div th:replace="~{fragments/navbar :: messages}"></div>
+    <h1 class="display-4" th:text="${composer.stageName}">Nombre</h1>
+    <p class="text-center text-muted" th:if="${composer.name != composer.stageName}">Nombre real: <span th:text="${composer.name}"></span></p>
+    <img th:if="${composer.photo != null}" th:src="${composer.photo}" alt="Foto" class="img-thumbnail mb-3" style="max-height:250px">
+    <img th:if="${composer.image != null}" th:src="@{/files/{f}(f=${composer.image})}" alt="Imagen subida" class="img-thumbnail mb-3" style="max-height:250px">
+    <p th:text="${composer.biography}">Biografía</p>
+    <ul>
+        <li>Nacimiento: <span th:text="${composer.birthDate}"></span> en <span th:text="${composer.birthPlace}"></span></li>
+        <li th:if="${composer.deathDate != null}">Fallecimiento: <span th:text="${composer.deathDate}"></span>
+            <span th:if="${composer.deathPlace != null}">en <span th:text="${composer.deathPlace}"></span></span></li>
+        <li th:if="${composer.deathDate == null}">Sigue vivo</li>
+        <li>Nacionalidad: <span th:text="${composer.nationality}"></span></li>
+    </ul>
+    <a class="btn btn-outline-primary" th:href="@{/composer/{n}/edit(n=${composer.stageName})}">Editar compositor</a>
+    <a class="btn btn-outline-primary" th:href="@{/composer/{n}/image(n=${composer.stageName})}">Añadir imagen</a>
+    <a class="btn btn-success" th:href="@{/composer/{n}/subscribe(n=${composer.stageName})}">Suscribirse</a>
+    <form class="d-inline" th:action="@{/composer/{n}/delete(n=${composer.stageName})}" method="post"
+          onsubmit="return confirm('¿Borrar el compositor y todas sus obras?')">
+        <button type="submit" class="btn btn-outline-danger">Borrar compositor</button>
+    </form>
+    <h2 class="mt-4">Obras</h2>
+    <a th:href="@{/pieces/new(composer=${composer.stageName})}">Añadir obra</a>
+    <ul>
+        <li th:each="p : ${pieces}">
+            <a th:if="${p.link != null}" th:href="${p.link}" target="_blank" th:text="${p.title}">Título</a>
+            <span th:if="${p.link == null}" th:text="${p.title}">Título</span>
+            (<span th:text="${p.premiere != null} ? ${#temporals.year(p.premiere)} : 's. f.'"></span>, <span th:text="${p.instrumentation.label}"></span>)
+            <span th:if="${!#lists.isEmpty(p.alternativeTitles)}" class="text-muted"
+                  th:text="'También: ' + ${#strings.listJoin(p.alternativeTitles, ', ')}"></span>
+            <a th:href="@{/pieces/{id}/edit(id=${p.id})}">Editar</a>
+            <form class="d-inline" th:action="@{/pieces/{id}/delete(id=${p.id})}" method="post"
+                  onsubmit="return confirm('¿Borrar esta obra?')">
+                <button type="submit" class="btn btn-link text-danger p-0">Borrar</button>
+            </form>
+        </li>
+    </ul>
+</div>
+</body>
+</html>

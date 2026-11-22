@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('Comparar')}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <h1 class="display-4">Comparar compositores</h1>
+    <form th:action="@{/whoIsOlder}" method="get">
+        <select name="a" class="form-select mb-2">
+            <option th:each="c : ${composers}" th:value="${c.stageName}" th:text="${c.stageName}"></option>
+        </select>
+        <select name="b" class="form-select mb-2">
+            <option th:each="c : ${composers}" th:value="${c.stageName}" th:text="${c.stageName}"></option>
+        </select>
+        <button type="submit" class="btn btn-primary">Comparar</button>
+    </form>
+</div>
+</body>
+</html>

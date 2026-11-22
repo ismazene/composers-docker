@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('Añadir imagen')}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <h1 class="display-4">Imagen de <span th:text="${composer.stageName}">compositor</span></h1>
+    <div th:if="${composer.image != null}">
+        <p>Imagen actual:</p>
+        <img th:src="@{/files/{f}(f=${composer.image})}" alt="Imagen actual" class="img-thumbnail mb-3" style="max-height:200px">
+    </div>
+    <!-- multipart/form-data para poder mandar el fichero -->
+    <form th:action="@{/composer/{n}/image(n=${composer.stageName})}" method="post" enctype="multipart/form-data">
+        <div class="mb-3">
+            <label class="form-label" for="imageFile">Imagen (máximo 2 MB)</label>
+            <input type="file" id="imageFile" name="imageFile" accept="image/*" class="form-control" required>
+        </div>
+        <button type="submit" class="btn btn-primary">Subir imagen</button>
+        <a class="btn btn-secondary" th:href="@{/composer/{n}(n=${composer.stageName})}">Cancelar</a>
+    </form>
+</div>
+</body>
+</html>

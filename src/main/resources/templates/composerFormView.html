@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head(${heading})}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <h1 class="display-4" th:text="${heading}">Compositor</h1>
+    <!-- error que llega por el redirect (?err=codigo) -->
+    <div class="alert alert-danger" th:if="${txtErr != null}" th:text="${txtErr}">error</div>
+    <div class="alert alert-info" th:if="${session.pendingPiece != null}">
+        Al guardar este compositor se registrará la obra
+        <strong th:text="${session.pendingPiece.title}">obra</strong>.
+    </div>
+    <form th:action="${originalKey} == null ? @{/composers/new} : @{/composer/{k}/edit(k=${originalKey})}"
+          th:object="${composer}" method="post" enctype="multipart/form-data" novalidate>
+        <div class="mb-3">
+            <label class="form-label" for="name">Nombre real</label>
+            <input type="text" th:field="*{name}" class="form-control" th:classappend="${#fields.hasErrors('name')} ? 'is-invalid'">
+            <div class="invalid-feedback" th:errors="*{name}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="stageName">Nombre artístico (clave)</label>
+            <input type="text" th:field="*{stageName}" class="form-control"
+                   th:classappend="${#fields.hasErrors('stageName') or #fields.hasErrors('nameGiven')} ? 'is-invalid'">
+            <div class="invalid-feedback" th:errors="*{stageName}"></div>
+            <div class="invalid-feedback" th:errors="*{nameGiven}"></div>
+            <div class="form-text">Si dejas uno vacío se copia el otro.</div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="biography">Biografía</label>
+            <textarea th:field="*{biography}" rows="3" class="form-control" th:classappend="${#fields.hasErrors('biography')} ? 'is-invalid'"></textarea>
+            <div class="invalid-feedback" th:errors="*{biography}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="birthDate">Fecha de nacimiento</label>
+            <input type="date" th:field="*{birthDate}" class="form-control"
+                   th:classappend="${#fields.hasErrors('birthDate') or #fields.hasErrors('birthYearPlausible')} ? 'is-invalid'">
+            <div class="invalid-feedback" th:errors="*{birthDate}"></div>
+            <div class="invalid-feedback" th:errors="*{birthYearPlausible}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="deathDate">Fecha de fallecimiento (vacía si sigue vivo)</label>
+            <input type="date" th:field="*{deathDate}" class="form-control"
+                   th:classappend="${#fields.hasErrors('deathDate') or #fields.hasErrors('deathAfterBirth')} ? 'is-invalid'">
+            <div class="invalid-feedback" th:errors="*{deathDate}"></div>
+            <div class="invalid-feedback" th:errors="*{deathAfterBirth}"></div>
+        </div>
+        <div th:replace="~{fragments/form :: input('Nacionalidad', 'nationality', 'text')}"></div>
+        <div th:replace="~{fragments/form :: input('Lugar de nacimiento', 'birthPlace', 'text')}"></div>
+        <div th:replace="~{fragments/form :: input('Lugar de fallecimiento', 'deathPlace', 'text')}"></div>
+        <div th:replace="~{fragments/form :: input('Foto de perfil (URL)', 'photo', 'text')}"></div>
+        <div class="mb-3" th:if="${originalKey != null}">
+            <label class="form-label" for="imageFile">Subir imagen nueva (opcional)</label>
+            <input type="file" id="imageFile" name="imageFile" accept="image/*" class="form-control">
+            <div class="form-text" th:if="${composer.image != null}">Ya tiene una imagen subida; si eliges otra se sustituye.</div>
+        </div>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+        <a class="btn btn-secondary" th:href="@{/composers}">Cancelar</a>
+    </form>
+</div>
+</body>
+</html>

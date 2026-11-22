@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('Inicio')}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <div th:replace="~{fragments/navbar :: messages}"></div>
+    <h1 class="display-4">Mis compositores favoritos 2.5</h1>
+    <p>Año actual: <span th:text="${year}">2026</span></p>
+    <p>Compositores registrados: <span th:text="${total}">0</span> · Obras: <span th:text="${totalPieces}">0</span></p>
+    <a class="btn btn-primary" th:href="@{/composers}">Ver compositores</a>
+    <a class="btn btn-primary" th:href="@{/pieces}">Ver obras</a>
+    <a class="btn btn-secondary" th:href="@{/search}">Buscar compositor</a>
+    <a class="btn btn-secondary" th:href="@{/compare}">Comparar compositores</a>
+</div>
+</body>
+</html>

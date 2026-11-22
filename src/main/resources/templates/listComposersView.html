@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('Compositores')}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <div th:replace="~{fragments/navbar :: messages}"></div>
+    <h1 class="display-4" th:text="${title}">Compositores</h1>
+    <p th:if="${#lists.isEmpty(composers)}">No hay resultados.</p>
+    <ul>
+        <li th:each="c : ${composers}">
+            <a th:href="@{/composer/{n}(n=${c.stageName})}" th:text="${c.stageName}">Nombre</a>
+            (<span th:text="${c.birthDate}"></span>)
+        </li>
+    </ul>
+</div>
+</body>
+</html>

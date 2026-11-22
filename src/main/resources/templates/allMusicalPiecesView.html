@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('Obras')}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <div th:replace="~{fragments/navbar :: messages}"></div>
+    <h1 class="display-4">Todas las obras</h1>
+    <table class="table table-striped">
+        <thead><tr><th>Compositor</th><th>Obra</th><th>Enlace</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="p : ${pieces}">
+            <td><a th:href="@{/composer/{n}(n=${p.composerStageName})}" th:text="${p.composerStageName}">Compositor</a></td>
+            <td th:text="${p.title}">Obra</td>
+            <td><a th:if="${p.link != null}" th:href="${p.link}" target="_blank">Escuchar</a></td>
+            <td><a th:href="@{/pieces/{id}/edit(id=${p.id})}">Editar</a></td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

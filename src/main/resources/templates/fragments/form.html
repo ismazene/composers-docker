@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Campo de formulario con su mensaje de error; debe incluirse dentro de un th:object -->
+<div th:fragment="input(label, field, type)" class="mb-3">
+    <label class="form-label" th:for="${field}" th:text="${label}">Etiqueta</label>
+    <input th:type="${type}" th:field="*{__${field}__}" class="form-control"
+           th:classappend="${#fields.hasErrors(field)} ? 'is-invalid'">
+    <div class="invalid-feedback" th:errors="*{__${field}__}"></div>
+</div>
+</body>
+</html>

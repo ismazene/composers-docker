@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<nav th:fragment="navbar" class="nav nav-pills my-3">
+    <a class="nav-link" th:href="@{/}">Inicio</a>
+    <a class="nav-link" th:href="@{/composers}">Compositores</a>
+    <a class="nav-link" th:href="@{/pieces}">Obras</a>
+    <a class="nav-link" th:href="@{/search}">Buscar compositor</a>
+    <a class="nav-link" th:href="@{/pieces/search}">Buscar obra</a>
+    <a class="nav-link" th:href="@{/composers/new}">Nuevo compositor</a>
+    <a class="nav-link" th:href="@{/pieces/new}">Nueva obra</a>
+    <a class="nav-link" th:href="@{/compare}">Comparar</a>
+</nav>
+<!-- Mensajes flash (llegan tras un redirect) -->
+<div th:fragment="messages">
+    <div class="alert alert-success" th:if="${message}" th:text="${message}"></div>
+    <div class="alert alert-danger" th:if="${error}" th:text="${error}"></div>
+</div>
+</body>
+</html>

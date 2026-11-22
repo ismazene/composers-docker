@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('Buscar obra')}"></head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+<div class="container mt-4">
+    <h1 class="display-4">Buscar obra</h1>
+    <form th:action="@{/pieces/search}" method="get" class="mb-4">
+        <label for="title" class="form-label">Título (parcial, admite expresiones regulares; incluye títulos alternativos)</label>
+        <input type="text" id="title" name="title" th:value="${title}" class="form-control mb-2"
+               th:classappend="${error} ? 'is-invalid'" required>
+        <div class="invalid-feedback" th:if="${error}" th:text="${error}"></div>
+        <button type="submit" class="btn btn-primary">Buscar</button>
+    </form>
+    <div th:if="${title != null and error == null}">
+        <p th:if="${#lists.isEmpty(results)}">No hay resultados.</p>
+        <ul>
+            <li th:each="p : ${results}">
+                <span th:text="${p.title}">Obra</span> -
+                <a th:href="@{/composer/{n}(n=${p.composerStageName})}" th:text="${p.composerStageName}">Compositor</a>
+                <span th:if="${!#lists.isEmpty(p.alternativeTitles)}" class="text-muted"
+                      th:text="'(también: ' + ${#strings.listJoin(p.alternativeTitles, ', ')} + ')'"></span>
+            </li>
+        </ul>
+    </div>
+</div>
+</body>
+</html>
