@@ -1,39 +1,45 @@
 package com.example.controllers;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import static org.hamcrest.Matchers.containsString;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-
 import java.io.IOException;
-import java.net.URI;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import com.example.controllers.exception.CsvException;
-import com.example.controllers.model.Composer;
-import com.example.controllers.model.Instrumentation;
-import com.example.controllers.model.MusicalPiece;
-import com.example.controllers.model.Subscriber;
+import com.example.controllers.config.EmailConfig;
+import com.example.controllers.config.MessagesConfig;
+import com.example.controllers.config.VersionConfig;
+import com.example.controllers.domain.Composer;
+import com.example.controllers.domain.Language;
+import com.example.controllers.domain.MusicalPiece;
+import com.example.controllers.domain.Subscriber;
+import com.example.controllers.dto.SubscriberDto;
+import com.example.controllers.repository.ComposerRepository;
+import com.example.controllers.repository.MusicalPieceRepository;
+import com.example.controllers.repository.SubscriberRepository;
 import com.example.controllers.service.ComposerService;
-import com.example.controllers.service.CsvUtils;
+import com.example.controllers.service.EmailService;
 import com.example.controllers.service.SubscriberService;
 
 @SpringBootTest
@@ -59,334 +65,238 @@ class ComposersAppTest {
     }
 
     @Autowired MockMvc mvc;
-    @Autowired ComposerService manager;
+    @Autowired ComposerService service;
     @Autowired SubscriberService subscriberService;
-    @Autowired CsvUtils csv;
+    @Autowired EmailService emailService;
+    @Autowired ComposerRepository composerRepository;
+    @Autowired MusicalPieceRepository pieceRepository;
+    @Autowired SubscriberRepository subscriberRepository;
+    @Autowired MessagesConfig messages;
+    @Autowired EmailConfig emailConfig;
+    @Autowired VersionConfig versionConfig;
 
+    // Antes de cada test: los csv iniciales y los repositorios recargados
     @BeforeEach
-    void freshSeed() throws IOException {
-        Files.deleteIfExists(DIR.resolve("composers.csv"));
-        Files.deleteIfExists(DIR.resolve("musicalPieces.csv"));
+    void freshData() throws IOException {
+        for (String f : new String[] { "composers.csv", "musicalPieces.csv" }) {
+            try (InputStream in = new ClassPathResource("data/" + f).getInputStream()) {
+                Files.copy(in, DIR.resolve(f), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
         Files.deleteIfExists(DIR.resolve("subscribers.csv"));
-        manager.initData();
-        subscriberService.initData();
+        composerRepository.loadFromCsv();
+        pieceRepository.loadFromCsv();
+        subscriberRepository.loadFromCsv();
     }
 
-    private MockHttpServletRequestBuilder composerPost(String url, String stage, String name) {
-        return post(url).param("stageName", stage).param("name", name).param("birthDate", "1900-01-01")
-                .param("nationality", "Francesa").param("birthPlace", "Lyon");
+    private MockHttpServletRequestBuilder composerPost(String url, String stage, String birth, String death) {
+        return post(url).param("stageName", stage).param("name", stage).param("birthDate", birth)
+                .param("deathDate", death).param("nationality", "Francesa").param("birthPlace", "Lyon");
+    }
+
+    private MockHttpServletRequestBuilder piecePost(String title, String composer, String premiere) {
+        return post("/pieces/new").param("title", title).param("composerStageName", composer)
+                .param("instrumentation", "PIANO").param("premiere", premiere).param("registrationDate", "2026-12-01");
+    }
+
+    // ---- 5.2: repositorios y CommandLineRunner ----
+
+    @Test
+    void repositoriesAreLoadedFromCsv() {
+        assertEquals(14, composerRepository.count());
+        assertEquals(33, pieceRepository.count());
+        assertTrue(composerRepository.findById("frédéric chopin").isPresent()); // clave sin mayúsculas
     }
 
     @Test
-    void seedCreatesCsvFiles() {
-        assertTrue(Files.exists(DIR.resolve("composers.csv")));
-        assertTrue(Files.exists(DIR.resolve("musicalPieces.csv")));
-        assertTrue(manager.findAll().size() >= 10);
+    void repositoryWritesCsvAfterEachChange() throws IOException {
+        composerRepository.deleteById("Hans Zimmer");
+        assertFalse(Files.readString(DIR.resolve("composers.csv"), StandardCharsets.UTF_8).contains("Hans Zimmer"));
+        assertEquals(13, composerRepository.loadFromCsv());
     }
 
     @Test
-    void addComposerCopiesMissingName() throws Exception {
-        mvc.perform(composerPost("/composers/new", "Satie", ""))
-                .andExpect(status().is3xxRedirection());
-        Composer c = manager.findByStageName("Satie");
-        assertNotNull(c);
-        assertEquals("Satie", c.getName());
-        assertNull(c.getDeathDate());
-
-        mvc.perform(composerPost("/composers/new", "", "Erik Satie2")).andExpect(status().is3xxRedirection());
-        assertEquals("Erik Satie2", manager.findByStageName("Erik Satie2").getName());
-    }
-
-    @Test
-    void bothNamesEmptyIsAValidationError() throws Exception {
-        mvc.perform(composerPost("/composers/new", "", ""))
-                .andExpect(status().isOk()).andExpect(view().name("composerFormView"))
-                .andExpect(model().attributeHasFieldErrors("composer", "nameGiven"));
-    }
-
-    @Test
-    void composerValidationErrors() throws Exception {
-        mvc.perform(post("/composers/new").param("stageName", "X").param("birthDate", "2999-01-01")
-                .param("deathDate", "no-es-fecha"))
-                .andExpect(model().attributeHasFieldErrors("composer", "birthDate", "deathDate", "nationality", "birthPlace"));
-        mvc.perform(composerPost("/composers/new", "Y", "Y").param("deathDate", "1850-01-01"))
-                .andExpect(model().attributeHasFieldErrors("composer", "deathAfterBirth"));
-        mvc.perform(composerPost("/composers/new", "Chopin/2", "x")).andExpect(model().attributeHasFieldErrors("composer", "stageName"));
-        // duplicado: ahora lo detecta el servicio con una excepcion y se muestra errorView
-        mvc.perform(composerPost("/composers/new", "Franz Liszt", "x"))
-                .andExpect(view().name("errorView")).andExpect(model().attributeExists("txtErr", "formUrl"));
-        // el HTML con errores lleva las clases CSS y los mensajes
-        String html = mvc.perform(post("/composers/new").param("stageName", "Z").param("birthDate", "2999-01-01"))
-                .andReturn().getResponse().getContentAsString();
-        assertTrue(html.contains("is-invalid"));
-        assertTrue(html.contains("no puede estar en el futuro"));
-    }
-
-    @Test
-    void addPiece() throws Exception {
-        int before = manager.findPiecesOf("Claude Debussy").size();
-        mvc.perform(post("/pieces/new").param("title", "Arabesque").param("composerStageName", "Claude Debussy")
-                .param("instrumentation", "PIANO").param("alternativeTitles", "Arabesque 1, ,Primera arabesca"))
-                .andExpect(status().is3xxRedirection());
-        List<MusicalPiece> pieces = manager.findPiecesOf("Claude Debussy");
-        assertEquals(before + 1, pieces.size());
-        MusicalPiece p = pieces.stream().filter(x -> x.getTitle().equals("Arabesque")).findFirst().orElseThrow();
-        assertEquals(List.of("Arabesque 1", "Primera arabesca"), p.getAlternativeTitles());
-        assertEquals(Instrumentation.PIANO, p.getInstrumentation());
-    }
-
-    @Test
-    void pieceValidationErrors() throws Exception {
-        mvc.perform(post("/pieces/new").param("title", " ").param("composerStageName", "Nadie").param("premiere", "2999-01-01"))
-                .andExpect(model().attributeHasFieldErrors("piece", "title", "instrumentation", "composerStageName", "premiere"));
-    }
-
-    @Test
-    void editPieceReassignsWithoutDuplicating() throws Exception {
-        MusicalPiece p = manager.findPiecesOf("Franz Liszt").get(0);
-        int total = manager.findAllPieces().size();
-        mvc.perform(post("/pieces/" + p.getId() + "/edit").param("title", "Nuevo titulo")
-                .param("composerStageName", "Franz Schubert").param("instrumentation", "OTHER"))
-                .andExpect(status().is3xxRedirection());
-        assertEquals(total, manager.findAllPieces().size());
-        assertEquals("Franz Schubert", manager.findPiece(p.getId()).getComposerStageName());
-        assertEquals("Nuevo titulo", manager.findPiece(p.getId()).getTitle());
-        assertTrue(manager.findPiecesOf("Franz Liszt").stream().noneMatch(x -> x.getId() == p.getId()));
-    }
-
-    @Test
-    void renamingStageNameKeepsPieces() throws Exception {
-        int pieces = manager.findPiecesOf("Gustav Mahler").size();
-        mvc.perform(composerPost("/composer/Gustav Mahler/edit", "Mahler", "Gustav Mahler"))
-                .andExpect(status().is3xxRedirection());
-        assertNull(manager.findByStageName("Gustav Mahler"));
-        assertEquals(pieces, manager.findPiecesOf("Mahler").size());
-        assertTrue(pieces > 0);
-    }
-
-    @Test
-    void editFormIsPrefilled() throws Exception {
-        mvc.perform(get("/composer/Franz Liszt/edit")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"1811-10-22\"")));
-        MusicalPiece p = manager.findPiecesOf("Ludwig van Beethoven").stream()
-                .filter(x -> x.getTitle().startsWith("Sonata")).findFirst().orElseThrow();
-        mvc.perform(get("/pieces/" + p.getId() + "/edit")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Moonlight Sonata")));
-    }
-
-    @Test
-    void deleteComposerCascadesAndDeletePiece() throws Exception {
-        MusicalPiece one = manager.findPiecesOf("Hans Zimmer").get(0);
-        mvc.perform(post("/pieces/" + one.getId() + "/delete")).andExpect(status().is3xxRedirection());
-        assertNull(manager.findPiece(one.getId()));
-
-        mvc.perform(post("/composer/Hans Zimmer/delete")).andExpect(status().is3xxRedirection());
-        assertNull(manager.findByStageName("Hans Zimmer"));
-        assertTrue(manager.findPiecesOf("Hans Zimmer").isEmpty());
-        assertTrue(manager.findAllPieces().stream().noneMatch(p -> p.getComposerStageName().equals("Hans Zimmer")));
-    }
-
-    @Test
-    void regexSearchIsPartialAndCaseInsensitive() throws Exception {
-        assertEquals(List.of("Franz Liszt", "Franz Schubert"),
-                manager.searchComposers("franz").stream().map(Composer::getStageName).toList());
-        assertEquals(List.of("Franz Schubert", "Robert Schumann"),
-                manager.searchComposers("SCHU").stream().map(Composer::getStageName).toList());
-        mvc.perform(get("/search").param("name", "FRANZ")).andExpect(model().attribute("results", org.hamcrest.Matchers.hasSize(2)));
-        // regex invalida: mensaje de error, no 500
-        mvc.perform(get("/search").param("name", "(abc")).andExpect(status().isOk())
-                .andExpect(model().attributeExists("error")).andExpect(model().attributeDoesNotExist("results"));
-        mvc.perform(get("/pieces/search").param("title", "[")).andExpect(status().isOk()).andExpect(model().attributeExists("error"));
-    }
-
-    @Test
-    void pieceSearchIncludesAlternativeTitles() throws Exception {
-        List<String> found = manager.searchPieces("moonlight").stream().map(MusicalPiece::getTitle).toList();
-        assertEquals(List.of("Sonata n.º 14 Claro de luna"), found);
-        // "clair de lune" aparece en el titulo de Debussy y en un titulo alternativo de Beethoven
-        assertEquals(2, manager.searchPieces("^clair").size());
-    }
-
-    @Test
-    void allPiecesViewAndListComposers() throws Exception {
-        mvc.perform(get("/pieces")).andExpect(status().isOk()).andExpect(view().name("allMusicalPiecesView"))
-                .andExpect(model().attribute("pieces", org.hamcrest.Matchers.hasSize(manager.findAllPieces().size())));
-        mvc.perform(get("/composers")).andExpect(view().name("listComposersView"));
-    }
-
-    @Test
-    void extensionFlowRegistersPieceUnderNewComposer() throws Exception {
-        MockHttpSession session = new MockHttpSession();
-        String redirect = mvc.perform(post("/pieces/new").session(session).param("title", "Gymnopédie n.º 1")
-                .param("instrumentation", "PIANO").param("newComposer", "on").param("newComposerName", "Erik Satie"))
-                .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
-        assertEquals("/composers/new?name=Erik%20Satie&pending=true", redirect);
-        assertNull(manager.findByStageName("Erik Satie"));
-
-        // el formulario sale rellenado y avisa de la obra pendiente
-        mvc.perform(get(java.net.URI.create(redirect)).session(session)).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"Erik Satie\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Gymnop")));
-
-        mvc.perform(composerPost("/composers/new", "Erik Satie", "Erik Satie").session(session))
-                .andExpect(status().is3xxRedirection());
-        assertEquals(1, manager.findPiecesOf("Erik Satie").size());
-        assertEquals("Gymnopédie n.º 1", manager.findPiecesOf("Erik Satie").get(0).getTitle());
-        assertNull(session.getAttribute("pendingPiece"));
-    }
-
-    @Test
-    void extensionRejectsEmptyOrExistingNewComposerName() throws Exception {
-        mvc.perform(post("/pieces/new").param("title", "T").param("instrumentation", "PIANO").param("newComposer", "on"))
-                .andExpect(model().attributeHasFieldErrors("piece", "composerStageName"));
-        mvc.perform(post("/pieces/new").param("title", "T").param("instrumentation", "PIANO")
-                .param("newComposer", "on").param("newComposerName", "claude debussy"))
-                .andExpect(model().attributeHasFieldErrors("piece", "composerStageName"));
-    }
-
-    @Test
-    void csvRoundTripKeepsNullsCommasAndQuotes() {
-        String bio = "Dijo: \"hola, mundo\"\nsegunda linea";
-        manager.addComposer(new Composer("Raro, \"El\"", null, bio, LocalDate.of(1900, 5, 5), null, "X", "Y", null, null));
-        MusicalPiece p = new MusicalPiece("Titulo, con \"comillas\"", "Raro, \"El\"", null, Instrumentation.STAGE,
-                List.of("alt, uno", "alt dos"), null);
-        manager.addPiece(p);
-
-        Composer c = manager.findByStageName("Raro, \"El\"");
-        assertNull(c.getName());
-        assertEquals(bio, c.getBiography());
-        assertNull(c.getDeathDate());
-        assertNull(c.getDeathPlace());
-        assertNull(c.getPhoto());
-        MusicalPiece q = manager.findPiece(p.getId());
-        assertEquals("Titulo, con \"comillas\"", q.getTitle());
-        assertNull(q.getPremiere());
-        assertNull(q.getLink());
-        assertEquals(List.of("alt, uno", "alt dos"), q.getAlternativeTitles());
-        assertEquals(Instrumentation.STAGE, q.getInstrumentation());
-    }
-
-    @Test
-    void nonDateInCsvBecomesNull() throws IOException {
-        Path f = DIR.resolve("composers.csv");
-        Files.writeString(f, Files.readString(f) + "Test,Test,,1900-01-01,basura,Z,Z,,\n");
-        assertNull(manager.findByStageName("Test").getDeathDate());
-    }
-
-    @Test
-    void mainPagesRespond() throws Exception {
-        for (String url : List.of("/", "/composers", "/pieces", "/search", "/pieces/search", "/composers/new", "/pieces/new", "/compare",
-                "/composer/Franz Liszt"))
-            mvc.perform(get(url)).andExpect(status().isOk());
+    void crudUrisWithPathVariable() throws Exception {
+        mvc.perform(get("/composer/Claude Debussy")).andExpect(status().isOk()).andExpect(content().string(containsString("Achille-Claude")));
         mvc.perform(get("/composer/Nadie")).andExpect(status().isNotFound());
+        mvc.perform(get("/pieces/1/edit")).andExpect(status().isOk());
+        mvc.perform(post("/pieces/1/delete")).andExpect(redirectedUrl("/pieces"));
+        assertFalse(pieceRepository.existsById(1));
     }
 
-    // ---------- Unidad 4 ----------
+    // ---- 5.2: DTO del formulario de compositor ----
 
     @Test
-    void csvUtilsCrud() {
-        String src = "prueba.csv";
-        assertTrue(csv.createSource("id,nombre", src));
-        assertFalse(csv.createSource("id,nombre", src)); // ya existe
-        csv.create("1,uno", src);
-        csv.create("2,\"dos, con coma\"", src);
-        assertEquals(2, csv.read(src).length);
-        assertEquals("2,\"dos, con coma\"", csv.readOne("2", src));
-        csv.update("1", "1,UNO", src);
-        assertEquals("1,UNO", csv.readOne("1", src));
-        csv.delete("2", src);
-        assertNull(csv.readOne("2", src));
-        assertThrows(CsvException.class, () -> csv.delete("99", src));
-        assertThrows(CsvException.class, () -> csv.read("no-existe.csv"));
+    void addComposerFromDtoSetsHiddenAttributes() throws Exception {
+        mvc.perform(composerPost("/composers/new", "Erik Satie", "1866-05-17", "1925-07-01"))
+                .andExpect(redirectedUrl("/composer/Erik%20Satie"));
+        Composer c = service.getComposer("Erik Satie");
+        assertEquals(LocalDate.now(), c.getRegistrationDate()); // asignado a mano en el servicio
+        assertEquals(versionConfig.getVersion(), c.getCreatedInVersion()); // version.properties
+        assertTrue(Files.readString(DIR.resolve("composers.csv"), StandardCharsets.UTF_8)
+                .contains("Erik Satie,Erik Satie,,1866-05-17,1925-07-01,Francesa,Lyon,,,," + LocalDate.now() + ",1"));
     }
 
     @Test
-    void duplicatePieceShowsErrorView() throws Exception {
-        mvc.perform(post("/pieces/new").param("title", "requiem").param("composerStageName", "Wolfgang Amadeus Mozart")
-                .param("instrumentation", "VOCAL"))
-                .andExpect(view().name("errorView")).andExpect(model().attribute("formUrl", "/pieces/new"));
+    void composerDtoValidation() throws Exception {
+        mvc.perform(post("/composers/new").param("name", "").param("stageName", ""))
+                .andExpect(status().isOk()).andExpect(view().name("composerFormView"))
+                .andExpect(model().attributeHasFieldErrors("composer", "birthDate", "nationality", "nameGiven"));
     }
 
     @Test
-    void editErrorsRedirectWithCodeAndShowMessage() throws Exception {
-        String url = mvc.perform(composerPost("/composer/Gustav Mahler/edit", "Franz Liszt", "x"))
-                .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
-        assertEquals("/composer/Gustav%20Mahler/edit?err=1", url);
-        // el formulario muestra el error arriba en rojo, con el mensaje de la excepcion (variable global)
-        String html = mvc.perform(get(URI.create(url))).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertTrue(html.contains("alert-danger"));
-        assertTrue(html.contains("Ya existe otro compositor con ese nombre artístico"));
-        assertTrue(html.contains("&#39;Franz Liszt&#39;"));
-        // la variable se resetea: si se recarga solo queda el texto del codigo
-        String again = mvc.perform(get(URI.create(url))).andReturn().getResponse().getContentAsString();
-        assertFalse(again.contains("&#39;Franz Liszt&#39;"));
+    void editKeepsImageRegistrationAndVersion() throws Exception {
+        service.setImage("Hans Zimmer", "foto.png");
+        mvc.perform(composerPost("/composer/Hans Zimmer/edit", "Hans Zimmer", "1957-09-12", ""))
+                .andExpect(redirectedUrl("/composer/Hans%20Zimmer"));
+        Composer c = service.getComposer("Hans Zimmer");
+        assertEquals("foto.png", c.getImage());
+        assertEquals(LocalDate.of(2026, 10, 30), c.getRegistrationDate());
+        assertEquals(1, c.getCreatedInVersion());
+    }
 
-        MusicalPiece p = manager.findPiecesOf("Gustav Mahler").get(0);
-        String other = manager.findPiecesOf("Gustav Mahler").get(1).getTitle();
-        mvc.perform(post("/pieces/" + p.getId() + "/edit").param("title", other).param("composerStageName", "Gustav Mahler")
-                .param("instrumentation", "ORCHESTRA"))
-                .andExpect(redirectedUrl("/pieces/" + p.getId() + "/edit?err=2"));
+    // ---- 5.3: campo oculto en el formulario de obras ----
+
+    @Test
+    void pieceFormHasHiddenRegistrationDate() throws Exception {
+        mvc.perform(get("/pieces/new"))
+                .andExpect(content().string(containsString("type=\"hidden\" id=\"registrationDate\" name=\"registrationDate\" value=\"" + LocalDate.now())));
+        mvc.perform(piecePost("Gymnopédie n.º 1", "Claude Debussy", "1900-01-01")).andExpect(status().is3xxRedirection());
+        MusicalPiece p = service.findPiecesOf("Claude Debussy").stream().filter(m -> m.getTitle().startsWith("Gymnop")).findFirst().orElseThrow();
+        assertEquals(LocalDate.of(2026, 12, 1), p.getRegistrationDate()); // el valor que venía en el campo oculto
+    }
+
+    // ---- 5.1: nueva regla de negocio ----
+
+    @Test
+    void premiereBeforeBirthIsRejected() throws Exception {
+        mvc.perform(piecePost("Obra imposible", "Hans Zimmer", "1950-01-01"))
+                .andExpect(view().name("errorView")).andExpect(model().attribute("txtErr", containsString("nació en 1957-09-12")));
+        assertTrue(service.findPiecesOf("Hans Zimmer").stream().noneMatch(p -> p.getTitle().equals("Obra imposible")));
     }
 
     @Test
-    void controllerAdviceHandlesExceptions() throws Exception {
-        mvc.perform(get("/errorThrower")).andExpect(status().isInternalServerError()).andExpect(view().name("errorView"))
-                .andExpect(model().attribute("txtErr", containsString("throwing an error")));
-        mvc.perform(get("/customErrorThrower")).andExpect(status().isInternalServerError())
-                .andExpect(model().attribute("txtErr", containsString("custom error")));
-        mvc.perform(get("/composer/Nadie/edit")).andExpect(status().isNotFound()).andExpect(view().name("errorView"));
-        mvc.perform(get("/pieces/9999/edit")).andExpect(status().isNotFound()).andExpect(view().name("errorView"));
-        mvc.perform(get("/unsubscribe/token-falso")).andExpect(status().isNotFound());
-    }
-
-    private static MockMultipartFile image(String name, String type) {
-        return new MockMultipartFile("imageFile", name, type, new byte[] { 1, 2, 3 });
+    void premiereBeforeBirthOnEditRedirectsWithCode6() throws Exception {
+        int id = service.findPiecesOf("Hans Zimmer").get(0).getId();
+        mvc.perform(post("/pieces/" + id + "/edit").param("title", "Otra").param("composerStageName", "Hans Zimmer")
+                .param("instrumentation", "ORCHESTRA").param("premiere", "1900-01-01"))
+                .andExpect(redirectedUrl("/pieces/" + id + "/edit?err=6"));
+        mvc.perform(get("/pieces/" + id + "/edit").param("err", "6"))
+                .andExpect(model().attribute("txtErr", containsString(messages.error(6))));
     }
 
     @Test
-    void uploadImageStoresAndServesIt() throws Exception {
-        mvc.perform(multipart("/composer/Arvo Pärt/image").file(image("foto.png", "image/png")))
-                .andExpect(status().is3xxRedirection());
-        String stored = manager.findByStageName("Arvo Pärt").getImage();
-        assertNotNull(stored);
-        assertTrue(Files.exists(DIR.resolve("uploads").resolve(stored)));
-        mvc.perform(get("/files/" + stored)).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
-        mvc.perform(get("/composer/Arvo Pärt")).andExpect(content().string(containsString("/files/" + stored)));
+    void premiereAfterDeathIsOnlyAWarning() throws Exception {
+        mvc.perform(piecePost("Obra póstuma", "Gustav Mahler", "1920-01-01")).andExpect(status().is3xxRedirection());
+        assertTrue(service.findPiecesOf("Gustav Mahler").stream().anyMatch(p -> p.getTitle().equals("Obra póstuma")));
+    }
 
-        // al editar sin imagen nueva se conserva la que habia
-        mvc.perform(composerPost("/composer/Arvo Pärt/edit", "Arvo Pärt", "Arvo Pärt")).andExpect(status().is3xxRedirection());
-        assertEquals(stored, manager.findByStageName("Arvo Pärt").getImage());
+    // ---- 5.2: filtros ----
 
-        // un fichero que no es imagen lo recoge el ControllerAdvice
-        mvc.perform(multipart("/composer/Arvo Pärt/image").file(image("virus.exe", "application/octet-stream")))
-                .andExpect(status().isBadRequest()).andExpect(view().name("errorView"));
-        // no se puede salir de la carpeta
-        mvc.perform(get("/files/..%2Fcomposers.csv")).andExpect(status().is4xxClientError());
+    @Test
+    void textFilterByName() throws Exception {
+        mvc.perform(post("/composers/findByName").param("text", "FRANZ"))
+                .andExpect(model().attribute("composers", service.searchByName("franz")))
+                .andExpect(content().string(containsString("Franz Liszt")))
+                .andExpect(content().string(not(containsString(">Hans Zimmer<"))));
+        assertEquals(2, service.searchByName("franz").size());
     }
 
     @Test
-    void subscribeAndUnsubscribe() throws Exception {
-        mvc.perform(get("/composer/Claude Debussy/subscribe")).andExpect(view().name("suscribirseAlCompositorView"));
-        mvc.perform(post("/composer/Claude Debussy/subscribe").param("username", "ana").param("email", "ana@example.com"))
-                .andExpect(status().is3xxRedirection());
-        // email repetido en el mismo compositor -> error en el campo
-        mvc.perform(post("/composer/Claude Debussy/subscribe").param("username", "otra").param("email", "ANA@example.com"))
-                .andExpect(model().attributeHasFieldErrors("subscriber", "email"));
-        mvc.perform(post("/composer/Claude Debussy/subscribe").param("username", "").param("email", "no-es-email"))
-                .andExpect(model().attributeHasFieldErrors("subscriber", "username", "email"));
-        List<Subscriber> subs = subscriberService.findByComposer("Claude Debussy");
-        assertEquals(1, subs.size());
+    void listFilterByNationality() throws Exception {
+        mvc.perform(get("/composers/nationality/Alemana"))
+                .andExpect(content().string(containsString("<option value=\"Alemana\" selected=\"selected\">")));
+        assertTrue(service.findByNationality("Alemana").stream().allMatch(c -> c.getNationality().equals("Alemana")));
+    }
 
-        // al renombrar el compositor la suscripcion le sigue
-        mvc.perform(composerPost("/composer/Claude Debussy/edit", "Debussy", "Achille-Claude Debussy"))
-                .andExpect(status().is3xxRedirection());
-        assertEquals(1, subscriberService.findByComposer("Debussy").size());
+    @Test
+    void pieceFilters() throws Exception {
+        mvc.perform(get("/pieces/instrumentation/PIANO")).andExpect(status().isOk());
+        assertTrue(service.findPiecesByInstrumentation(com.example.controllers.domain.Instrumentation.PIANO).stream()
+                .allMatch(p -> p.getInstrumentation().name().equals("PIANO")));
+        mvc.perform(post("/pieces/findByTitle").param("text", "nocturno")).andExpect(content().string(containsString("Nocturno Op. 9")));
+    }
 
-        String token = subs.get(0).getToken();
-        mvc.perform(get("/unsubscribe/" + token)).andExpect(view().name("anularSuscripcionAlCompositorView"))
-                .andExpect(content().string(containsString("ana@example.com")));
-        mvc.perform(post("/unsubscribe/" + token)).andExpect(redirectedUrl("/"));
-        assertTrue(subscriberService.findByComposer("Debussy").isEmpty());
+    // ---- 5.3: ficheros de configuración ----
+
+    @Test
+    void propertiesFilesAreRead() throws Exception {
+        assertEquals(1, versionConfig.getVersion());
+        assertEquals("Ver el perfil", emailConfig.getProfileLink());
+        assertEquals("Compositor guardado: Satie.", messages.get("ok.composerSaved", "Satie"));
+        mvc.perform(get("/")).andExpect(content().string(containsString(messages.get("welcome.index"))));
+    }
+
+    @Test
+    void emailUsesEmailProperties() {
+        Subscriber s = new Subscriber("abc", "Claude Debussy", "Ismael", "yo@example.com", LocalDate.now());
+        Composer c = service.getComposer("Claude Debussy");
+        assertEquals("Novedades de Claude Debussy", emailService.buildSubject(s, c));
+        String html = emailService.buildHtml(s, c, false);
+        assertTrue(html.contains("Hola Ismael"));
+        assertTrue(html.contains("/unsubscribe/abc"));
+        assertTrue(html.contains(emailConfig.getUnsubscribeLink()));
+    }
+
+    // ---- ampliación: castellano y valenciano ----
+
+    // Cambia el idioma de la sesión con /lang/{idioma} y devuelve la sesión para las siguientes peticiones
+    private MockHttpSession sessionIn(String language) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(get("/lang/" + language).session(session).header("Referer", "http://localhost:80/composers"))
+                .andExpect(redirectedUrl("/composers"));
+        return session;
+    }
+
+    @Test
+    void pageIsInSpanishByDefaultAndInValencianAfterChoosingIt() throws Exception {
+        mvc.perform(get("/")).andExpect(content().string(containsString("Mis compositores favoritos 2.9")));
+        MockHttpSession va = sessionIn("VA");
+        mvc.perform(get("/").session(va))
+                .andExpect(content().string(containsString("Els meus compositors preferits 2.9")))
+                .andExpect(content().string(containsString("Benvingut a Els meus compositors preferits!")));
+        mvc.perform(get("/pieces/instrumentation/ORCHESTRA").session(va)).andExpect(content().string(containsString("Obres per a orquestra")));
+    }
+
+    @Test
+    void validationAndErrorMessagesInValencian() throws Exception {
+        MockHttpSession va = sessionIn("VA");
+        mvc.perform(post("/composers/new").session(va).param("name", "Algú"))
+                .andExpect(content().string(containsString("La nacionalitat és obligatòria")));
+        mvc.perform(get("/composer/Ningú").session(va)).andExpect(status().isNotFound())
+                .andExpect(content().string(containsString("No existix el compositor &#39;Ningú&#39;")));
+    }
+
+    @Test
+    void composerAndPieceRememberTheLanguageTheyWereAddedIn() throws Exception {
+        MockHttpSession va = sessionIn("VA");
+        mvc.perform(composerPost("/composers/new", "Vicent Martín i Soler", "1754-05-02", "1806-01-30").session(va)
+                .param("biographyVa", "Compositor valencià d'òpera.")).andExpect(status().is3xxRedirection());
+        Composer c = service.getComposer("Vicent Martín i Soler");
+        assertEquals(Language.VA, c.getAddedInLanguage());
+        assertEquals("Compositor valencià d'òpera.", c.getBiography(Language.VA));
+        assertTrue(Files.readString(DIR.resolve("composers.csv"), StandardCharsets.UTF_8).contains(",VA,Compositor valencià d'òpera."));
+        mvc.perform(piecePost("Una cosa rara", "Vicent Martín i Soler", "1786-11-17").session(va)).andExpect(status().is3xxRedirection());
+        assertEquals(Language.VA, service.findPiecesOf("Vicent Martín i Soler").get(0).getAddedInLanguage());
+        // en castellano se añade con ES
+        mvc.perform(composerPost("/composers/new", "Joaquín Rodrigo", "1901-11-22", "1999-07-06")).andExpect(status().is3xxRedirection());
+        assertEquals(Language.ES, service.getComposer("Joaquín Rodrigo").getAddedInLanguage());
+    }
+
+    @Test
+    void biographyDependsOnTheLanguage() throws Exception {
+        mvc.perform(get("/composer/Claude Debussy")).andExpect(content().string(containsString("Compositor francés, figura central")));
+        mvc.perform(get("/composer/Claude Debussy").session(sessionIn("VA")))
+                .andExpect(content().string(containsString("Compositor francés, figura central de l&#39;impressionisme musical.")));
+    }
+
+    @Test
+    void subscriptionWithDto() throws Exception {
+        mvc.perform(post("/composer/Claude Debussy/subscribe").param("username", "ismael").param("email", "Yo@Example.com"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("message", messages.get("welcome.subscription", "Claude Debussy")));
+        Subscriber s = subscriberService.findByComposer("Claude Debussy").get(0);
+        assertEquals(LocalDate.now(), s.getSubscriptionDate());
+        assertThrows(RuntimeException.class, () -> subscriberService.subscribe("Claude Debussy", new SubscriberDto("otro", "yo@example.com")));
     }
 }

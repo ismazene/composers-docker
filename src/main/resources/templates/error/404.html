@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Error 404')}"></head>
+<head th:replace="~{fragments/head :: head(#{error.404})}"></head>
 <body>
 <div class="container mt-4">
-    <h1>404 - Página no encontrada</h1>
-    <a th:href="@{/}">Volver al inicio</a>
+    <h1 th:text="#{error.404}">404 - Página no encontrada</h1>
+    <a th:href="@{/}" th:text="#{error.backHome}">Volver al inicio</a>
 </div>
 </body>
 </html>

@@ -1,189 +1,247 @@
 package com.example.controllers.service;
 
-import java.util.Arrays;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import com.example.controllers.config.MessagesConfig;
+import com.example.controllers.config.VersionConfig;
+import com.example.controllers.domain.Composer;
+import com.example.controllers.domain.Instrumentation;
+import com.example.controllers.domain.Language;
+import com.example.controllers.domain.MusicalPiece;
+import com.example.controllers.dto.ComposerDto;
 import com.example.controllers.exception.ComposerNotFoundException;
 import com.example.controllers.exception.DuplicateComposerException;
 import com.example.controllers.exception.DuplicatePieceException;
 import com.example.controllers.exception.PieceNotFoundException;
-import com.example.controllers.model.Composer;
-import com.example.controllers.model.Csv;
-import com.example.controllers.model.MusicalPiece;
-import com.example.controllers.model.SeedData;
+import com.example.controllers.exception.PremiereBeforeBirthException;
+import com.example.controllers.repository.ComposerRepository;
+import com.example.controllers.repository.MusicalPieceRepository;
 
-import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 
-/**
- * Sustituye al Manager. Ya no guarda listas en memoria: cada metodo lee o escribe en el csv
- * a traves del CrudOperator (asi luego solo habra que cambiar la implementacion por la de la base de datos).
- */
+@Slf4j
 @Service
 public class ComposerService {
-    public static final String COMPOSERS = "composers.csv";
-    public static final String PIECES = "musicalPieces.csv";
-
     private static final Comparator<Composer> BY_STAGE_NAME = Comparator.comparing(Composer::getStageName, String.CASE_INSENSITIVE_ORDER);
     private static final Comparator<MusicalPiece> BY_TITLE = Comparator.comparing(MusicalPiece::getTitle, String.CASE_INSENSITIVE_ORDER);
+    private static final int MAX_LIFESPAN = 100;
 
-    private final CrudOperator crud;
+    private final ComposerRepository composerRepository;
+    private final MusicalPieceRepository pieceRepository;
+    private final VersionConfig versionConfig;
+    private final MessagesConfig messages;
 
-    public ComposerService(@Qualifier("csv") CrudOperator crud) {
-        this.crud = crud;
+    public ComposerService(ComposerRepository composerRepository, MusicalPieceRepository pieceRepository,
+            VersionConfig versionConfig, MessagesConfig messages) {
+        this.composerRepository = composerRepository;
+        this.pieceRepository = pieceRepository;
+        this.versionConfig = versionConfig;
+        this.messages = messages;
     }
 
-    /** Si no existen los csv los crea con los datos iniciales. */
-    @PostConstruct
-    public void initData() {
-        if (crud.createSource(Composer.CSV_HEADER, COMPOSERS)) {
-            SeedData.composers().forEach(c -> crud.create(c.toCsv(), COMPOSERS));
-        }
-        if (crud.createSource(MusicalPiece.CSV_HEADER, PIECES)) {
-            SeedData.pieces().forEach(p -> crud.create(p.toCsv(), PIECES));
-        }
-    }
-
-    private Stream<Composer> composers() {
-        return Arrays.stream(crud.read(COMPOSERS)).map(line -> new Composer(Csv.parseLine(line)));
-    }
-
-    private Stream<MusicalPiece> pieces() {
-        return Arrays.stream(crud.read(PIECES)).map(line -> new MusicalPiece(Csv.parseLine(line)));
-    }
-
-    // ---- consultas ----
 
     public List<Composer> findAll() {
-        return composers().sorted(BY_STAGE_NAME).toList();
+        return composerRepository.findAll().stream().sorted(BY_STAGE_NAME).toList();
     }
 
-    /** Devuelve null si no existe (para las validaciones). */
     public Composer findByStageName(String stageName) {
-        String line = stageName == null ? null : crud.readOne(stageName, COMPOSERS);
-        return line == null ? null : new Composer(Csv.parseLine(line));
+        return stageName == null ? null : composerRepository.findById(stageName).orElse(null);
     }
 
-    /** Igual que findByStageName pero lanza una excepcion si no existe. */
     public Composer getComposer(String stageName) {
-        Composer c = findByStageName(stageName);
-        if (c == null) throw new ComposerNotFoundException("No existe el compositor '" + stageName + "'");
-        return c;
+        return composerRepository.findById(stageName)
+                .orElseThrow(() -> new ComposerNotFoundException(messages.get("error.composerNotFound", stageName)));
+    }
+
+    public List<Composer> searchByName(String text) {
+        String t = text == null ? "" : text.trim().toLowerCase();
+        log.info("Buscando compositores cuyo nombre contiene '{}'", t);
+        return filterComposers(c -> Stream.of(c.getStageName(), c.getName())
+                .anyMatch(n -> n != null && n.toLowerCase().contains(t)));
     }
 
     public List<Composer> findByNationality(String nationality) {
+        log.info("Buscando compositores de nacionalidad {}", nationality);
         return filterComposers(c -> c.getNationality() != null && c.getNationality().equalsIgnoreCase(nationality));
     }
 
-    /** Búsqueda parcial por expresión regular, sin distinguir mayúsculas. Lanza PatternSyntaxException si es inválida. */
+    public List<String> getNationalities() {
+        return composerRepository.findAll().stream().map(Composer::getNationality).filter(Objects::nonNull)
+                .distinct().sorted().toList();
+    }
+
     public List<Composer> searchComposers(String regex) {
         Pattern p = Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
         return filterComposers(c -> Stream.of(c.getStageName(), c.getName()).anyMatch(n -> n != null && p.matcher(n).find()));
     }
 
     private List<Composer> filterComposers(Predicate<Composer> filter) {
-        return composers().filter(filter).sorted(BY_STAGE_NAME).toList();
+        return composerRepository.findBy(filter).stream().sorted(BY_STAGE_NAME).toList();
     }
 
-    public List<MusicalPiece> findPiecesOf(String stageName) {
-        return pieces().filter(p -> p.getComposerStageName().equalsIgnoreCase(stageName)).sorted(BY_TITLE).toList();
+
+    public Composer buildComposerFromDto(ComposerDto dto) {
+        Composer c = new Composer();
+        copyFromDto(dto, c);
+        c.setRegistrationDate(LocalDate.now());
+        c.setCreatedInVersion(versionConfig.getVersion());
+        c.setAddedInLanguage(Language.current());
+        return c;
     }
 
-    /** Todas las obras agrupadas por compositor (flatMap: compositor -> sus obras). */
-    public List<MusicalPiece> findAllPieces() {
-        List<MusicalPiece> all = pieces().toList();
-        return findAll().stream()
-                .flatMap(c -> all.stream().filter(p -> p.getComposerStageName().equalsIgnoreCase(c.getStageName())).sorted(BY_TITLE))
-                .toList();
+    private static void copyFromDto(ComposerDto dto, Composer c) {
+        c.setName(dto.name() == null ? dto.stageName() : dto.name());
+        c.setStageName(dto.stageName() == null ? dto.name() : dto.stageName());
+        c.setBiography(Language.ES, dto.biography());
+        c.setBiography(Language.VA, dto.biographyVa());
+        c.setBirthDate(dto.birthDate());
+        c.setDeathDate(dto.deathDate());
+        c.setNationality(dto.nationality());
+        c.setBirthPlace(dto.birthPlace());
+        c.setDeathPlace(dto.deathPlace());
+        c.setPhoto(dto.photo());
     }
 
-    /** Búsqueda por regex en el título y en los títulos alternativos. */
-    public List<MusicalPiece> searchPieces(String regex) {
-        Pattern p = Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-        return pieces().filter(m -> Stream.concat(Stream.of(m.getTitle()), m.getAlternativeTitles().stream()).anyMatch(t -> p.matcher(t).find()))
-                .sorted(BY_TITLE).toList();
-    }
-
-    public MusicalPiece findPiece(int id) {
-        String line = crud.readOne(String.valueOf(id), PIECES);
-        return line == null ? null : new MusicalPiece(Csv.parseLine(line));
-    }
-
-    public MusicalPiece getPiece(int id) {
-        MusicalPiece p = findPiece(id);
-        if (p == null) throw new PieceNotFoundException("No existe la obra con id " + id);
-        return p;
-    }
-
-    // ---- cambios ----
-
-    public void addComposer(Composer c) {
-        if (findByStageName(c.getStageName()) != null) {
-            throw new DuplicateComposerException("Ya existe un compositor con el nombre artístico '" + c.getStageName() + "'");
+    public Composer addComposer(ComposerDto dto) {
+        Composer c = buildComposerFromDto(dto);
+        if (composerRepository.existsById(c.getStageName())) {
+            throw new DuplicateComposerException(messages.get("error.duplicateComposer", c.getStageName()));
         }
-        crud.create(c.toCsv(), COMPOSERS);
+        warnIfTooOld(c);
+        composerRepository.add(c);
+        log.info("Compositor añadido: {} (versión {})", c.getStageName(), c.getCreatedInVersion());
+        return c;
     }
 
-    /** Sustituye al compositor original; si cambia el nombre artístico, sus obras lo siguen. */
-    public void updateComposer(String originalStageName, Composer updated) {
+    public Composer updateComposer(String originalStageName, ComposerDto dto, String newImage) {
         Composer old = getComposer(originalStageName);
+        Composer updated = new Composer();
+        copyFromDto(dto, updated);
         Composer other = findByStageName(updated.getStageName());
         if (other != null && !other.getStageName().equalsIgnoreCase(old.getStageName())) {
-            throw new DuplicateComposerException("Ya existe otro compositor con el nombre artístico '" + updated.getStageName() + "'");
+            throw new DuplicateComposerException(messages.get("error.duplicateComposer", updated.getStageName()));
         }
-        crud.update(old.getStageName(), updated.toCsv(), COMPOSERS);
+        updated.setImage(newImage != null ? newImage : old.getImage());
+        updated.setRegistrationDate(old.getRegistrationDate());
+        updated.setCreatedInVersion(old.getCreatedInVersion());
+        updated.setAddedInLanguage(old.getAddedInLanguage());
+        warnIfTooOld(updated);
+        composerRepository.update(old.getStageName(), updated);
         findPiecesOf(old.getStageName()).forEach(p -> {
             p.setComposerStageName(updated.getStageName());
-            crud.update(String.valueOf(p.getId()), p.toCsv(), PIECES);
+            pieceRepository.update(p.getId(), p);
         });
+        log.info("Compositor actualizado: {}", updated.getStageName());
+        return updated;
+    }
+
+    private void warnIfTooOld(Composer c) {
+        if (c.getLifespan() > MAX_LIFESPAN) {
+            log.warn("El compositor {} vive o vivió más de {} años ({} años)", c.getStageName(), MAX_LIFESPAN, c.getLifespan());
+        }
     }
 
     public void setImage(String stageName, String image) {
         Composer c = getComposer(stageName);
         c.setImage(image);
-        crud.update(c.getStageName(), c.toCsv(), COMPOSERS);
+        composerRepository.update(c.getStageName(), c);
+        log.info("Imagen {} asignada a {}", image, c.getStageName());
     }
 
-    /** Borra el compositor y todas sus obras; devuelve cuántas obras se borraron. */
     public int deleteComposer(String stageName) {
         Composer c = getComposer(stageName);
         List<MusicalPiece> pieces = findPiecesOf(c.getStageName());
-        pieces.forEach(p -> crud.delete(String.valueOf(p.getId()), PIECES));
-        crud.delete(c.getStageName(), COMPOSERS);
+        pieces.forEach(p -> pieceRepository.deleteById(p.getId()));
+        composerRepository.deleteById(c.getStageName());
+        log.info("Compositor borrado: {} y sus {} obras", c.getStageName(), pieces.size());
         return pieces.size();
     }
 
-    public void addPiece(MusicalPiece p) {
-        checkPiece(p, -1);
-        p.setId(pieces().mapToInt(MusicalPiece::getId).max().orElse(0) + 1);
-        crud.create(p.toCsv(), PIECES);
+
+    public List<MusicalPiece> findPiecesOf(String stageName) {
+        return pieceRepository.findBy(p -> p.getComposerStageName().equalsIgnoreCase(stageName)).stream().sorted(BY_TITLE).toList();
     }
 
-    /** Reemplaza la obra con ese id (mismo id, así no se duplica aunque cambie de compositor). */
-    public void updatePiece(int id, MusicalPiece updated) {
-        getPiece(id);
+    public List<MusicalPiece> findAllPieces() {
+        return findAll().stream().flatMap(c -> findPiecesOf(c.getStageName()).stream()).toList();
+    }
+
+    public List<MusicalPiece> findPiecesByInstrumentation(Instrumentation instrumentation) {
+        log.info("Buscando obras con instrumentación {}", instrumentation);
+        return findAllPieces().stream().filter(p -> p.getInstrumentation() == instrumentation).toList();
+    }
+
+    public List<MusicalPiece> searchPiecesByTitle(String text) {
+        String t = text == null ? "" : text.trim().toLowerCase();
+        log.info("Buscando obras cuyo título contiene '{}'", t);
+        return findAllPieces().stream().filter(m -> Stream.concat(Stream.of(m.getTitle()), m.getAlternativeTitles().stream())
+                .anyMatch(title -> title.toLowerCase().contains(t))).toList();
+    }
+
+    public List<MusicalPiece> searchPieces(String regex) {
+        Pattern p = Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        return pieceRepository.findBy(m -> Stream.concat(Stream.of(m.getTitle()), m.getAlternativeTitles().stream())
+                .anyMatch(t -> p.matcher(t).find())).stream().sorted(BY_TITLE).toList();
+    }
+
+    public MusicalPiece getPiece(int id) {
+        return pieceRepository.findById(id).orElseThrow(() -> new PieceNotFoundException(messages.get("error.pieceNotFound", id)));
+    }
+
+    public MusicalPiece addPiece(MusicalPiece p) {
+        checkPiece(p, -1);
+        p.setId(pieceRepository.nextId());
+        if (p.getRegistrationDate() == null) p.setRegistrationDate(LocalDate.now());
+        p.setAddedInLanguage(Language.current());
+        pieceRepository.add(p);
+        log.info("Obra añadida: '{}' de {} (id {})", p.getTitle(), p.getComposerStageName(), p.getId());
+        return p;
+    }
+
+    public MusicalPiece updatePiece(int id, MusicalPiece updated) {
+        MusicalPiece old = getPiece(id);
         checkPiece(updated, id);
         updated.setId(id);
-        crud.update(String.valueOf(id), updated.toCsv(), PIECES);
+        updated.setAddedInLanguage(old.getAddedInLanguage());
+        pieceRepository.update(id, updated);
+        log.info("Obra actualizada: '{}' (id {})", updated.getTitle(), id);
+        return updated;
     }
 
-    // El compositor tiene que existir y no puede tener dos obras con el mismo titulo
     private void checkPiece(MusicalPiece p, int id) {
         Composer c = getComposer(p.getComposerStageName());
         boolean repeated = findPiecesOf(c.getStageName()).stream()
                 .anyMatch(o -> o.getId() != id && o.getTitle().equalsIgnoreCase(p.getTitle()));
-        if (repeated) throw new DuplicatePieceException(c.getStageName() + " ya tiene una obra llamada '" + p.getTitle() + "'");
+        if (repeated) throw new DuplicatePieceException(messages.get("error.duplicatePiece", c.getStageName(), p.getTitle()));
+        if (p.getPremiere() != null && c.getBirthDate() != null && p.getPremiere().isBefore(c.getBirthDate())) {
+            throw new PremiereBeforeBirthException(messages.get("error.premiereBeforeBirth", p.getTitle(), p.getPremiere(),
+                    c.getStageName(), c.getBirthDate()));
+        }
+        if (p.getPremiere() != null && c.getDeathDate() != null && p.getPremiere().isAfter(c.getDeathDate())) {
+            log.warn("La obra '{}' se estrenó ({}) después de la muerte de {} ({})", p.getTitle(), p.getPremiere(),
+                    c.getStageName(), c.getDeathDate());
+        }
     }
 
     public boolean deletePiece(int id) {
-        if (findPiece(id) == null) return false;
-        crud.delete(String.valueOf(id), PIECES);
-        return true;
+        boolean deleted = pieceRepository.deleteById(id);
+        if (deleted) log.info("Obra borrada: id {}", id);
+        return deleted;
+    }
+
+    public int countComposers() {
+        return composerRepository.count();
+    }
+
+    public int countPieces() {
+        return pieceRepository.count();
     }
 }

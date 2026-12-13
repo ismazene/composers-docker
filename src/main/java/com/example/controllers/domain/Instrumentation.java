@@ -1,5 +1,10 @@
-package com.example.controllers.model;
+package com.example.controllers.domain;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+@Getter
+@AllArgsConstructor
 public enum Instrumentation {
     PIANO("Piano"),
     SOLO("Solo (un instrumento que no es piano)"),
@@ -10,8 +15,4 @@ public enum Instrumentation {
     OTHER("Otra");
 
     private final String label;
-
-    Instrumentation(String label) { this.label = label; }
-
-    public String getLabel() { return label; }
 }

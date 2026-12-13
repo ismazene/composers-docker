@@ -1,18 +1,15 @@
-package com.example.controllers.model;
+package com.example.controllers.util;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.example.controllers.exception.CsvException;
 
-/**
- * Lector/escritor CSV mínimo (RFC 4180). Distingue null de cadena vacía:
- * null se escribe como campo vacío sin comillas y "" como campo vacío entre comillas.
- */
 public final class Csv {
     private Csv() { }
 
@@ -29,7 +26,6 @@ public final class Csv {
         }
     }
 
-    /** Une los campos en una línea csv (escapa comas, comillas y saltos de línea). */
     public static String toLine(String[] fields) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < fields.length; i++) {
@@ -37,12 +33,6 @@ public final class Csv {
             sb.append(escape(fields[i]));
         }
         return sb.toString();
-    }
-
-    /** Lo contrario de toLine: separa una línea csv en sus campos. */
-    public static String[] parseLine(String line) {
-        List<String[]> rows = parse(line);
-        return rows.isEmpty() ? new String[0] : rows.get(0);
     }
 
     private static String escape(String s) {
@@ -87,7 +77,7 @@ public final class Csv {
                 row.add(value(field, quoted));
                 field.setLength(0);
                 quoted = false;
-                if (!(row.size() == 1 && row.get(0) == null)) rows.add(row.toArray(new String[0])); // ignora líneas en blanco
+                if (!(row.size() == 1 && row.get(0) == null)) rows.add(row.toArray(new String[0]));
                 row = new ArrayList<>();
             } else if (c != '\r') {
                 field.append(c);
@@ -102,5 +92,22 @@ public final class Csv {
 
     private static String value(StringBuilder field, boolean quoted) {
         return field.length() == 0 && !quoted ? null : field.toString();
+    }
+
+
+    public static String field(String[] f, int i) {
+        return i < f.length ? f[i] : null;
+    }
+
+    public static LocalDate date(String s) {
+        try {
+            return s == null ? null : LocalDate.parse(s);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    public static String str(Object o) {
+        return o == null ? null : o.toString();
     }
 }

@@ -1,18 +1,48 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Compositores')}"></head>
+<head th:replace="~{fragments/head :: head(#{nav.composers})}"></head>
 <body>
 <div th:replace="~{fragments/navbar :: navbar}"></div>
 <div class="container mt-4">
     <div th:replace="~{fragments/navbar :: messages}"></div>
+    <p class="text-muted" th:text="${welcome}">Bienvenido</p>
     <h1 class="display-4" th:text="${title}">Compositores</h1>
-    <p th:if="${#lists.isEmpty(composers)}">No hay resultados.</p>
+
+    <div class="row g-3 mb-4">
+        <!-- Filtro de texto: manda un SearchDto con el texto -->
+        <form class="col-md-6" method="post" th:action="@{/composers/findByName}" th:object="${findForm}">
+            <label class="form-label" for="text" th:text="#{filter.byName}">Buscar por nombre</label>
+            <div class="input-group">
+                <input type="text" th:field="*{text}" class="form-control" th:placeholder="#{filter.namePlaceholder}">
+                <button type="submit" class="btn btn-primary" th:text="#{filter.search}">Buscar</button>
+            </div>
+        </form>
+        <!-- Filtro por elemento de lista: al cambiar navega a /composers/nationality/{nacionalidad} -->
+        <div class="col-md-6">
+            <label class="form-label" for="nationality" th:text="#{filter.byNationality}">Filtrar por nacionalidad</label>
+            <select id="nationality" class="form-select" onchange="changeNationality();">
+                <option value="" th:text="#{filter.all}">Todas</option>
+                <option th:each="n : ${nationalities}" th:value="${n}" th:text="${n}"
+                        th:selected="${n} == ${selectedNationality}"></option>
+            </select>
+        </div>
+    </div>
+
+    <p th:if="${#lists.isEmpty(composers)}" th:text="#{filter.noResults}">No hay resultados.</p>
     <ul>
         <li th:each="c : ${composers}">
             <a th:href="@{/composer/{n}(n=${c.stageName})}" th:text="${c.stageName}">Nombre</a>
-            (<span th:text="${c.birthDate}"></span>)
+            (<span th:text="${c.birthDate}"></span>, <span th:text="${c.nationality}"></span>)
+            <span th:replace="~{fragments/navbar :: languageTag(${c.addedInLanguage})}"></span>
         </li>
     </ul>
 </div>
+<script>
+    function changeNationality() {
+        const select = document.getElementById('nationality');
+        if (select.value === '') window.location.href = '/composers';
+        else window.location.href = '/composers/nationality/' + encodeURIComponent(select.value);
+    }
+</script>
 </body>
 </html>

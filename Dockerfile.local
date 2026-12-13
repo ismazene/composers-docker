@@ -1,3 +1,6 @@
-FROM openjdk:26-ea-trixie
-ADD target/composers-v25-0.0.1-SNAPSHOT.jar /usr/share/app.jar
+# Version sencilla: copia el jar ya generado con ./mvnw clean package
+FROM eclipse-temurin:21-jre
+COPY target/composers-v29-0.0.1-SNAPSHOT.jar /usr/share/app.jar
+ENV SPRING_PROFILES_ACTIVE=docker
+EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/usr/share/app.jar"]

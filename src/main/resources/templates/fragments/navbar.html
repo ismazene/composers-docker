@@ -1,20 +1,28 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-<nav th:fragment="navbar" class="nav nav-pills my-3">
-    <a class="nav-link" th:href="@{/}">Inicio</a>
-    <a class="nav-link" th:href="@{/composers}">Compositores</a>
-    <a class="nav-link" th:href="@{/pieces}">Obras</a>
-    <a class="nav-link" th:href="@{/search}">Buscar compositor</a>
-    <a class="nav-link" th:href="@{/pieces/search}">Buscar obra</a>
-    <a class="nav-link" th:href="@{/composers/new}">Nuevo compositor</a>
-    <a class="nav-link" th:href="@{/pieces/new}">Nueva obra</a>
-    <a class="nav-link" th:href="@{/compare}">Comparar</a>
+<nav th:fragment="navbar" class="nav nav-pills my-3 align-items-center">
+    <a class="nav-link" th:href="@{/}" th:text="#{nav.home}">Inicio</a>
+    <a class="nav-link" th:href="@{/composers}" th:text="#{nav.composers}">Compositores</a>
+    <a class="nav-link" th:href="@{/pieces}" th:text="#{nav.pieces}">Obras</a>
+    <a class="nav-link" th:href="@{/search}" th:text="#{nav.searchComposer}">Buscar compositor</a>
+    <a class="nav-link" th:href="@{/pieces/search}" th:text="#{nav.searchPiece}">Buscar obra</a>
+    <a class="nav-link" th:href="@{/composers/new}" th:text="#{nav.newComposer}">Nuevo compositor</a>
+    <a class="nav-link" th:href="@{/pieces/new}" th:text="#{nav.newPiece}">Nueva obra</a>
+    <a class="nav-link" th:href="@{/compare}" th:text="#{nav.compare}">Comparar</a>
+    <!-- Ampliación: selector de idioma (el elegido sale marcado) -->
+    <div class="btn-group btn-group-sm ms-auto me-3" th:if="${languages != null}">
+        <a th:each="l : ${languages}" th:href="@{/lang/{l}(l=${l})}" th:text="${l}"
+           th:title="${l.name}" th:classappend="${l == currentLanguage} ? 'btn-primary' : 'btn-outline-primary'" class="btn">ES</a>
+    </div>
 </nav>
 <!-- Mensajes flash (llegan tras un redirect) -->
 <div th:fragment="messages">
     <div class="alert alert-success" th:if="${message}" th:text="${message}"></div>
     <div class="alert alert-danger" th:if="${error}" th:text="${error}"></div>
 </div>
+<!-- Ampliación: etiqueta con el idioma en el que se añadió un compositor o una obra -->
+<span th:fragment="languageTag(language)" th:if="${language != null}" class="badge text-bg-secondary"
+      th:text="${language}" th:title="${#messages.msg('language.tag', #messages.msg('language.' + language))}">ES</span>
 </body>
 </html>

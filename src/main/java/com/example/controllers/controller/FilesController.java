@@ -10,7 +10,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import com.example.controllers.service.FileStorageService;
 
-/** Devuelve al navegador las imagenes guardadas en uploadDir. */
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @Controller
 public class FilesController {
     private final FileStorageService fileStorageService;
@@ -19,9 +21,9 @@ public class FilesController {
         this.fileStorageService = fileStorageService;
     }
 
-    // {filename:.+} para que el punto de la extension forme parte de la variable
     @GetMapping("/files/{filename:.+}")
     public ResponseEntity<Resource> serveFile(@PathVariable String filename) {
+        log.info("GET /files/{}", filename);
         Resource file = fileStorageService.loadAsResource(filename);
         MediaType type = MediaTypeFactory.getMediaType(file).orElse(MediaType.APPLICATION_OCTET_STREAM);
         return ResponseEntity.ok().contentType(type).body(file);

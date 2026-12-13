@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Suscribirse')}"></head>
+<head th:replace="~{fragments/head :: head(#{composer.subscribe})}"></head>
 <body>
 <div th:replace="~{fragments/navbar :: navbar}"></div>
 <div class="container mt-4">
-    <h1 class="display-4">Suscribirse a <span th:text="${composer.stageName}">compositor</span></h1>
-    <p>Te mandaremos un correo cada vez que se modifique su perfil.</p>
+    <h1 class="display-4" th:text="#{subscribe.title(${composer.stageName})}">Suscribirse</h1>
+    <p th:text="#{subscribe.text}">Te mandaremos un correo cada vez que se modifique su perfil.</p>
     <form th:action="@{/composer/{n}/subscribe(n=${composer.stageName})}" th:object="${subscriber}" method="post" novalidate>
-        <div th:replace="~{fragments/form :: input('Nombre de usuario', 'username', 'text')}"></div>
-        <div th:replace="~{fragments/form :: input('Email', 'email', 'email')}"></div>
-        <button type="submit" class="btn btn-success">Suscribirme</button>
-        <a class="btn btn-secondary" th:href="@{/composer/{n}(n=${composer.stageName})}">Cancelar</a>
+        <div th:replace="~{fragments/form :: input(#{subscribe.username}, 'username', 'text')}"></div>
+        <div th:replace="~{fragments/form :: input(#{subscribe.email}, 'email', 'email')}"></div>
+        <button type="submit" class="btn btn-success" th:text="#{subscribe.button}">Suscribirme</button>
+        <a class="btn btn-secondary" th:href="@{/composer/{n}(n=${composer.stageName})}" th:text="#{form.cancel}">Cancelar</a>
     </form>
 </div>
 </body>

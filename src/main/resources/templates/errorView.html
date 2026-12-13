@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Error')}"></head>
+<head th:replace="~{fragments/head :: head(#{error.title})}"></head>
 <body>
 <div th:replace="~{fragments/navbar :: navbar}"></div>
 <div class="container mt-4">
-    <h1 class="display-4">Ha ocurrido un error</h1>
+    <h1 class="display-4" th:text="#{error.title}">Ha ocurrido un error</h1>
     <p class="alert alert-danger" role="alert" th:text="${txtErr}">error</p>
-    <a class="btn btn-primary" th:href="@{/}">Volver al inicio</a>
+    <a class="btn btn-primary" th:href="@{/}" th:text="#{error.backHome}">Volver al inicio</a>
     <a class="btn btn-secondary" th:if="${formUrl != null}" th:href="@{${formUrl}}" th:text="${formText}">Volver al formulario</a>
 </div>
 </body>

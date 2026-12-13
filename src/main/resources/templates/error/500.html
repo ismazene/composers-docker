@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Error 500')}"></head>
+<head th:replace="~{fragments/head :: head(#{error.500})}"></head>
 <body>
 <div class="container mt-4">
-    <h1>500 - Error interno del servidor</h1>
-    <a th:href="@{/}">Volver al inicio</a>
+    <h1 th:text="#{error.500}">500 - Error interno del servidor</h1>
+    <a th:href="@{/}" th:text="#{error.backHome}">Volver al inicio</a>
 </div>
 </body>
 </html>

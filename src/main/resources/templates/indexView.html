@@ -1,17 +1,19 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Inicio')}"></head>
+<head th:replace="~{fragments/head :: head(#{nav.home})}"></head>
 <body>
 <div th:replace="~{fragments/navbar :: navbar}"></div>
 <div class="container mt-4">
     <div th:replace="~{fragments/navbar :: messages}"></div>
-    <h1 class="display-4">Mis compositores favoritos 2.5</h1>
-    <p>Año actual: <span th:text="${year}">2026</span></p>
-    <p>Compositores registrados: <span th:text="${total}">0</span> · Obras: <span th:text="${totalPieces}">0</span></p>
-    <a class="btn btn-primary" th:href="@{/composers}">Ver compositores</a>
-    <a class="btn btn-primary" th:href="@{/pieces}">Ver obras</a>
-    <a class="btn btn-secondary" th:href="@{/search}">Buscar compositor</a>
-    <a class="btn btn-secondary" th:href="@{/compare}">Comparar compositores</a>
+    <h1 class="display-4" th:text="#{index.title}">Mis compositores favoritos 2.9</h1>
+    <p class="lead" th:text="${welcome}">Bienvenido</p>
+    <p th:text="#{index.version(${version})}">Versión de la aplicación: 1</p>
+    <p th:text="#{index.year(${#strings.toString(year)})}">Año actual: 2026</p>
+    <p th:text="#{index.counts(${total}, ${totalPieces})}">Compositores registrados: 0 · Obras: 0</p>
+    <a class="btn btn-primary" th:href="@{/composers}" th:text="#{index.seeComposers}">Ver compositores</a>
+    <a class="btn btn-primary" th:href="@{/pieces}" th:text="#{index.seePieces}">Ver obras</a>
+    <a class="btn btn-secondary" th:href="@{/search}" th:text="#{index.search}">Buscar compositor</a>
+    <a class="btn btn-secondary" th:href="@{/compare}" th:text="#{index.compare}">Comparar compositores</a>
 </div>
 </body>
 </html>

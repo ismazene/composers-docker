@@ -8,49 +8,51 @@
     <div class="alert alert-danger" th:if="${txtErr != null}" th:text="${txtErr}">error</div>
     <form th:action="${pieceId} == null ? @{/pieces/new} : @{/pieces/{id}/edit(id=${pieceId})}"
           th:object="${piece}" method="post" novalidate>
-        <div th:replace="~{fragments/form :: input('Título', 'title', 'text')}"></div>
+        <!-- Campo oculto: la fecha de registro se pone en el constructor y así no se pierde al enviar -->
+        <input type="hidden" th:field="*{registrationDate}">
+        <div th:replace="~{fragments/form :: input(#{form.piece.title}, 'title', 'text')}"></div>
         <div class="mb-3">
-            <label class="form-label" for="composerStageName">Compositor</label>
+            <label class="form-label" for="composerStageName" th:text="#{form.piece.composer}">Compositor</label>
             <select th:field="*{composerStageName}" class="form-select"
                     th:classappend="${#fields.hasErrors('composerStageName')} ? 'is-invalid'">
-                <option value="">-- Elige un compositor --</option>
+                <option value="" th:text="#{form.piece.chooseComposer}">-- Elige un compositor --</option>
                 <option th:each="c : ${composers}" th:value="${c.stageName}" th:text="${c.stageName}"></option>
             </select>
             <!-- Extensión: compositor no registrado (solo al añadir) -->
             <div class="form-check mt-2" th:if="${pieceId} == null">
                 <input type="checkbox" class="form-check-input" id="newComposer" name="newComposer" th:checked="${newComposer}">
-                <label class="form-check-label" for="newComposer">El compositor no está registrado</label>
+                <label class="form-check-label" for="newComposer" th:text="#{form.piece.notRegistered}">El compositor no está registrado</label>
             </div>
             <input type="text" class="form-control mt-1" id="newComposerName" name="newComposerName"
-                   placeholder="Nombre del nuevo compositor" th:value="${newComposerName}" th:if="${pieceId} == null"
+                   th:placeholder="#{form.piece.newComposerName}" th:value="${newComposerName}" th:if="${pieceId} == null"
                    th:classappend="${#fields.hasErrors('composerStageName')} ? 'is-invalid'">
             <div class="invalid-feedback" th:errors="*{composerStageName}"></div>
         </div>
         <div class="mb-3">
-            <label class="form-label" for="instrumentation">Instrumentación</label>
+            <label class="form-label" for="instrumentation" th:text="#{form.piece.instrumentation}">Instrumentación</label>
             <select th:field="*{instrumentation}" class="form-select"
                     th:classappend="${#fields.hasErrors('instrumentation')} ? 'is-invalid'">
-                <option value="">-- Elige --</option>
-                <option th:each="i : ${instrumentations}" th:value="${i}" th:text="${i.label}"></option>
+                <option value="" th:text="#{form.piece.choose}">-- Elige --</option>
+                <option th:each="i : ${instrumentations}" th:value="${i}" th:text="${#messages.msg('instrumentation.' + i)}"></option>
             </select>
             <div class="invalid-feedback" th:errors="*{instrumentation}"></div>
         </div>
         <div class="mb-3">
-            <label class="form-label" for="premiere">Fecha de estreno (opcional)</label>
+            <label class="form-label" for="premiere" th:text="#{form.piece.premiere}">Fecha de estreno (opcional)</label>
             <input type="date" th:field="*{premiere}" class="form-control"
                    th:classappend="${#fields.hasErrors('premiere') or #fields.hasErrors('premierePlausible')} ? 'is-invalid'">
             <div class="invalid-feedback" th:errors="*{premiere}"></div>
             <div class="invalid-feedback" th:errors="*{premierePlausible}"></div>
         </div>
         <div class="mb-3">
-            <label class="form-label" for="alternativeTitles">Títulos alternativos (separados por comas)</label>
+            <label class="form-label" for="alternativeTitles" th:text="#{form.piece.alternativeTitles}">Títulos alternativos</label>
             <input type="text" th:field="*{alternativeTitles}" class="form-control"
                    th:classappend="${#fields.hasErrors('alternativeTitles*')} ? 'is-invalid'">
             <div class="invalid-feedback" th:errors="*{alternativeTitles*}"></div>
         </div>
-        <div th:replace="~{fragments/form :: input('Enlace (URL)', 'link', 'text')}"></div>
-        <button type="submit" class="btn btn-primary">Guardar</button>
-        <a class="btn btn-secondary" th:href="@{/pieces}">Cancelar</a>
+        <div th:replace="~{fragments/form :: input(#{form.piece.link}, 'link', 'text')}"></div>
+        <button type="submit" class="btn btn-primary" th:text="#{form.save}">Guardar</button>
+        <a class="btn btn-secondary" th:href="@{/pieces}" th:text="#{form.cancel}">Cancelar</a>
     </form>
 </div>
 <script>

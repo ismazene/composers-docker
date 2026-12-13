@@ -1,22 +1,56 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Obras')}"></head>
+<head th:replace="~{fragments/head :: head(#{nav.pieces})}"></head>
 <body>
 <div th:replace="~{fragments/navbar :: navbar}"></div>
 <div class="container mt-4">
     <div th:replace="~{fragments/navbar :: messages}"></div>
-    <h1 class="display-4">Todas las obras</h1>
-    <table class="table table-striped">
-        <thead><tr><th>Compositor</th><th>Obra</th><th>Enlace</th><th></th></tr></thead>
+    <p class="text-muted" th:text="${welcome}">Bienvenido</p>
+    <h1 class="display-4" th:text="${title}">Todas las obras</h1>
+
+    <div class="row g-3 mb-4">
+        <!-- Filtro de texto por título -->
+        <form class="col-md-6" method="post" th:action="@{/pieces/findByTitle}" th:object="${findForm}">
+            <label class="form-label" for="text" th:text="#{filter.byTitle}">Buscar por título</label>
+            <div class="input-group">
+                <input type="text" th:field="*{text}" class="form-control" th:placeholder="#{filter.titlePlaceholder}">
+                <button type="submit" class="btn btn-primary" th:text="#{filter.search}">Buscar</button>
+            </div>
+        </form>
+        <!-- Filtro por elemento de lista: instrumentación -->
+        <div class="col-md-6">
+            <label class="form-label" for="instrumentation" th:text="#{filter.byInstrumentation}">Filtrar por instrumentación</label>
+            <select id="instrumentation" class="form-select" onchange="changeInstrumentation();">
+                <option value="" th:text="#{filter.all}">Todas</option>
+                <option th:each="i : ${instrumentations}" th:value="${i}" th:text="${#messages.msg('instrumentation.' + i)}"
+                        th:selected="${i} == ${selectedInstrumentation}"></option>
+            </select>
+        </div>
+    </div>
+
+    <p th:if="${#lists.isEmpty(pieces)}" th:text="#{filter.noResults}">No hay resultados.</p>
+    <table class="table table-striped" th:unless="${#lists.isEmpty(pieces)}">
+        <thead><tr><th th:text="#{col.composer}">Compositor</th><th th:text="#{col.piece}">Obra</th>
+            <th th:text="#{col.instrumentation}">Instrumentación</th><th th:text="#{col.language}">Idioma</th>
+            <th th:text="#{col.link}">Enlace</th><th></th></tr></thead>
         <tbody>
         <tr th:each="p : ${pieces}">
             <td><a th:href="@{/composer/{n}(n=${p.composerStageName})}" th:text="${p.composerStageName}">Compositor</a></td>
             <td th:text="${p.title}">Obra</td>
-            <td><a th:if="${p.link != null}" th:href="${p.link}" target="_blank">Escuchar</a></td>
-            <td><a th:href="@{/pieces/{id}/edit(id=${p.id})}">Editar</a></td>
+            <td th:text="${#messages.msg('instrumentation.' + p.instrumentation)}">Piano</td>
+            <td><span th:replace="~{fragments/navbar :: languageTag(${p.addedInLanguage})}"></span></td>
+            <td><a th:if="${p.link != null}" th:href="${p.link}" target="_blank" th:text="#{action.listen}">Escuchar</a></td>
+            <td><a th:href="@{/pieces/{id}/edit(id=${p.id})}" th:text="#{action.edit}">Editar</a></td>
         </tr>
         </tbody>
     </table>
 </div>
+<script>
+    function changeInstrumentation() {
+        const select = document.getElementById('instrumentation');
+        if (select.value === '') window.location.href = '/pieces';
+        else window.location.href = '/pieces/instrumentation/' + select.value;
+    }
+</script>
 </body>
 </html>

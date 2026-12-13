@@ -1,30 +1,26 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Buscar compositor')}"></head>
+<head th:replace="~{fragments/head :: head(#{search.composer.title})}"></head>
 <body>
 <div th:replace="~{fragments/navbar :: navbar}"></div>
 <div class="container mt-4">
-    <h1 class="display-4">Buscar compositor</h1>
+    <h1 class="display-4" th:text="#{search.composer.title}">Buscar compositor</h1>
     <form th:action="@{/search}" method="get" class="mb-4">
-        <label for="name" class="form-label">Nombre (parcial, admite expresiones regulares; no distingue mayúsculas)</label>
+        <label for="name" class="form-label" th:text="#{search.composer.label}">Nombre</label>
         <input type="text" id="name" name="name" th:value="${name}" class="form-control mb-2"
                th:classappend="${error} ? 'is-invalid'" required>
         <div class="invalid-feedback" th:if="${error}" th:text="${error}"></div>
-        <button type="submit" class="btn btn-primary">Buscar por nombre</button>
+        <button type="submit" class="btn btn-primary" th:text="#{search.composer.button}">Buscar por nombre</button>
     </form>
     <div th:if="${name != null and error == null}">
-        <p th:if="${#lists.isEmpty(results)}">No hay resultados.</p>
+        <p th:if="${#lists.isEmpty(results)}" th:text="#{filter.noResults}">No hay resultados.</p>
         <ul>
             <li th:each="c : ${results}">
                 <a th:href="@{/composer/{n}(n=${c.stageName})}" th:text="${c.stageName}">Nombre</a>
             </li>
         </ul>
     </div>
-    <form th:action="@{/search/nationality}" method="get">
-        <label for="nationality" class="form-label">Nacionalidad</label>
-        <input type="text" id="nationality" name="nationality" class="form-control mb-2" required>
-        <button type="submit" class="btn btn-primary">Buscar por nacionalidad</button>
-    </form>
+    <p><a th:href="@{/composers}" th:text="#{search.nationalityHint}">Para filtrar por nacionalidad usa el listado.</a></p>
 </div>
 </body>
 </html>

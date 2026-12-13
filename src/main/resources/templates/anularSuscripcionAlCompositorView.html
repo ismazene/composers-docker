@@ -1,15 +1,14 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/head :: head('Anular suscripción')}"></head>
+<head th:replace="~{fragments/head :: head(#{unsubscribe.title})}"></head>
 <body>
 <div th:replace="~{fragments/navbar :: navbar}"></div>
 <div class="container mt-4">
-    <h1 class="display-4">Anular suscripción</h1>
-    <p><strong th:text="${subscriber.username}">usuario</strong> (<span th:text="${subscriber.email}">email</span>),
-        ¿quieres dejar de recibir correos de <strong th:text="${subscriber.composerStageName}">compositor</strong>?</p>
+    <h1 class="display-4" th:text="#{unsubscribe.title}">Anular suscripción</h1>
+    <p th:text="#{unsubscribe.question(${subscriber.username}, ${subscriber.email}, ${subscriber.composerStageName})}">¿Quieres dejar de recibir correos?</p>
     <form th:action="@{/unsubscribe/{t}(t=${subscriber.token})}" method="post">
-        <button type="submit" class="btn btn-danger">Anular suscripción</button>
-        <a class="btn btn-secondary" th:href="@{/}">No, volver al inicio</a>
+        <button type="submit" class="btn btn-danger" th:text="#{unsubscribe.button}">Anular suscripción</button>
+        <a class="btn btn-secondary" th:href="@{/}" th:text="#{unsubscribe.no}">No, volver al inicio</a>
     </form>
 </div>
 </body>
